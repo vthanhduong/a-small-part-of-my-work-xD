@@ -179,6 +179,9 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
                 docx_path = docx_temp.name
 
             try:
+                # here
+                # if has no image in response, then image = null
+                # if identify as document or tree
                 build_docx_from_openai_response(
                     response.output_text,
                     Path(docx_path),

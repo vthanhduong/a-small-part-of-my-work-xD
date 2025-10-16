@@ -61,26 +61,12 @@ Upload and send document directly to OpenAI gpt-5-mini
 - `file` (multipart/form-data): Document file to process
 
 **Response:**
-```json
-{
-    "status": "success",
-    "filename": "document.pdf",
-    "file_type": "pdf",
-    "content_type": "application/pdf",
-    "file_size": 12345,
-    "openai_response": "AI analysis of the document...",
-    "usage": {
-        "prompt_tokens": 100,
-        "completion_tokens": 200,
-        "total_tokens": 300
-    }
-}
+- `file` (Office Open XML documents - docx): Processed document file
 ```
 
 ## Supported File Types
 
 - **PDF**: `.pdf`
-- **Word Documents**: `.docx`
 - **Images**: `.jpg`, `.jpeg`, `.png`, `.gif`, `.bmp`, `.webp`
 
 ## Configuration
