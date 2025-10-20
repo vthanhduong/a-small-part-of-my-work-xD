@@ -1,5 +1,3 @@
-"""PDF to image slicing utilities using YOLO DocLayNet model."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass

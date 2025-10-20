@@ -3,14 +3,12 @@ import os
 import shutil
 from pathlib import Path
 from fastapi import BackgroundTasks, FastAPI, File, UploadFile, HTTPException
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from openai import OpenAI
-import json
-import uuid
 
 from .config import settings
 from .docx_generator import DocumentGenerationError, build_docx_from_openai_response
-from .cutyolo import extract_image_regions_from_pdf
+from .image_extractor import extract_image_regions_from_pdf
 from PIL import Image
 
 app = FastAPI(
@@ -179,9 +177,6 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
                 docx_path = docx_temp.name
 
             try:
-                # here
-                # if has no image in response, then image = null
-                # if identify as document or tree
                 build_docx_from_openai_response(
                     response.output_text,
                     Path(docx_path),
@@ -239,20 +234,6 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
         if docx_path and os.path.exists(docx_path):
             os.unlink(docx_path)
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
-
-
-@app.delete("/cleanup-file/{file_id}")
-async def cleanup_file(file_id: str):
-    """
-    Delete uploaded file from OpenAI to clean up
-    """
-    try:
-        client = get_openai_client()
-        client.files.delete(file_id)
-        return {"status": "success", "message": f"File {file_id} deleted"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error deleting file: {str(e)}")
-
 
 if __name__ == "__main__":
     import uvicorn
