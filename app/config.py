@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     host: str = Field("0.0.0.0", env="HOST")
     port: int = Field(8000, env="PORT")
     llm_model: str = Field("gpt-5-mini", env="LLM_MODEL")
+    graphviz_bin_path: str | None = Field(None, env="GRAPHVIZ_BIN_PATH")
 
     class Config:
         env_file = ".env"

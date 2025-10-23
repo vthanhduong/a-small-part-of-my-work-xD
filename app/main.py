@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from openai import OpenAI
 
 from .config import settings
-from .docx_generator import DocumentGenerationError, build_docx_from_openai_response
+from .docx_generator import build_docx_from_openai_response
 from .image_extractor import extract_image_regions_from_pdf
 from PIL import Image
 
@@ -144,6 +144,32 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
                                     ...
                                 ],
                                 additional: ADDITIONAL_VALUES | null
+                                },
+                                {
+                                type: "tree_graph",
+                                title: "graph-title" | empty,
+                                "nodes": [
+                                {
+                                "index": 0,
+                                "text": "Cấp 1",
+                                    "connected": [1,2,3],
+                                },
+                                {
+                                "index": 1,
+                                "text": "Cấp 2",
+                                    "connected": [],
+                                },
+                                {
+                                "index": 2,
+                                "text": "Cấp 3.1",
+                                    "connected": [],
+                                },
+                                {
+                                "index": 3,
+                                "text": "Cấp 3.2",
+                                    "connected": [],
+                                },
+                                ...
                                 }
                                 Enum ADDITIONAL_VALUES: {
                                 "document title",
@@ -159,6 +185,7 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
                                     "face",
                                 }
                                 Rules:
+                                - Kết quả trả về dù chỉ 1 có đối tượng thì nó vẫn luôn phải nằm trong một list! Tức kết quả trả về luôn luôn là 1 list!
                                 - Các đối tượng cần phải tuần tự từ trên xuống dưới, trái sang phải
                                 - Nếu phát hiện đoạn cần nhập CCCD/Số định danh cá nhân nếu có các ô dạng table,box thì bỏ qua, chỉ cần append dots (......) như fill field văn bản bình thường
                                 - Bỏ qua các picture, figure hoặc shape (table KHÔNG PHẢI LÀ shape)
@@ -172,17 +199,19 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
                     }
                 ]
             )
-            print(response.usage)
+            print(response.output_text)
             with tempfile.NamedTemporaryFile(delete=False, suffix=".docx") as docx_temp:
                 docx_path = docx_temp.name
 
             try:
+                print('Document building')
                 build_docx_from_openai_response(
                     response.output_text,
                     Path(docx_path),
                     images=image_regions,
                 )
-            except DocumentGenerationError as docx_error:
+            except Exception as docx_error:
+                print(docx_error)
                 if os.path.exists(docx_path):
                     os.unlink(docx_path)
                 raise HTTPException(status_code=500, detail=f"DOCX generation error: {str(docx_error)}")

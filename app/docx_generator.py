@@ -1,8 +1,13 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import tempfile
+import textwrap
+import uuid
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional
 
 from docx import Document
 from docx.enum.section import WD_ORIENT
@@ -10,6 +15,14 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn, nsdecls
 from docx.shared import Cm, Pt, Length
+
+try:
+    from graphviz import Digraph
+except ImportError as graphviz_import_error:  # pragma: no cover - handled at runtime
+    Digraph = None  # type: ignore[assignment]
+    _GRAPHVIZ_IMPORT_ERROR = graphviz_import_error
+else:
+    _GRAPHVIZ_IMPORT_ERROR = None
 from xml.sax.saxutils import escape
 
 DEFAULT_FONT_NAME = "Times New Roman"
@@ -21,6 +34,12 @@ _TAG_INLINE = qn("wp:inline")
 _TAG_DOC_PR = qn("wp:docPr")
 _TAG_BLIP = qn("a:blip")
 WRAP_DISTANCE = 114_300  # 0.125 inch in EMUs
+EMUS_PER_INCH = 914_400
+A4_WIDTH_LENGTH = Cm(21)
+A4_HEIGHT_LENGTH = Cm(29.7)
+A4_WIDTH_EMU = int(A4_WIDTH_LENGTH)
+A4_HEIGHT_EMU = int(A4_HEIGHT_LENGTH)
+_TAG_EXTENT = qn("wp:extent")
 ADDITIONAL_STYLE_MAP: Dict[str, Dict[str, Any]] = {
     "document title": {
         "alignment": WD_ALIGN_PARAGRAPH.CENTER,
@@ -118,6 +137,8 @@ def _set_default_styles(document: Document) -> None:
     paragraph_format.line_spacing = LINE_SPACING
     # 
     for section in document.sections:
+        section.page_width = A4_WIDTH_LENGTH
+        section.page_height = A4_HEIGHT_LENGTH
         section.top_margin = Cm(2)
         section.bottom_margin = Cm(2)
         section.left_margin = Cm(3)
@@ -287,7 +308,134 @@ def _apply_table_border(table, border_type: str) -> None:
             element.set(qn("w:space"), "0")
             element.set(qn("w:color"), "000000")
             tbl_borders.append(element)
- 
+
+
+def _ensure_graphviz_available() -> None:
+    if Digraph is None:  # pragma: no cover - depends on environment
+        raise DocumentGenerationError(
+            "Graphviz is required to render tree graphs. Install the 'graphviz' binary and Python package."
+        ) from _GRAPHVIZ_IMPORT_ERROR
+
+    dot_executable = shutil.which("dot")
+    if dot_executable:
+        return
+
+    # Try configured path from settings if provided
+    try:
+        from .config import settings
+    except Exception:  # pragma: no cover - fallback if settings unavailable
+        settings = None
+
+    configured_path = getattr(settings, "graphviz_bin_path", None) if settings else None
+    candidates: list[Path] = []
+    if configured_path:
+        candidate_path = Path(configured_path)
+        if candidate_path.is_dir():
+            candidates.append(candidate_path)
+        elif candidate_path.is_file():
+            os.environ.setdefault("GRAPHVIZ_DOT", str(candidate_path))
+            candidates.append(candidate_path.parent)
+
+    env_dot = os.environ.get("GRAPHVIZ_DOT")
+    if env_dot:
+        env_dot_path = Path(env_dot)
+        if env_dot_path.exists():
+            candidates.append(env_dot_path.parent)
+
+    for candidate in candidates:
+        if str(candidate) and candidate.exists():
+            os.environ["PATH"] = str(candidate) + os.pathsep + os.environ.get("PATH", "")
+            dot_executable = shutil.which("dot")
+            if dot_executable:
+                return
+
+    raise DocumentGenerationError(
+        "Graphviz 'dot' executable not found. Install Graphviz from https://graphviz.org/download/ and ensure its 'bin' directory is on PATH or set GRAPHVIZ_BIN_PATH."
+    )
+
+
+def _pixels_to_emu(pixels: int, dpi: Optional[float]) -> int:
+    dpi_value = float(dpi or 0)
+    if dpi_value <= 0:
+        dpi_value = 96.0
+    return int(round(pixels * EMUS_PER_INCH / dpi_value))
+
+
+def _get_document_content_width(document: Document) -> int:
+    if not document.sections:
+        return max(A4_WIDTH_EMU - int(Cm(5)), 1)
+    section = document.sections[0]
+    page_width = int(section.page_width)
+    left_margin = int(section.left_margin)
+    right_margin = int(section.right_margin)
+    usable = page_width - left_margin - right_margin
+    return max(usable, 1)
+
+
+def _add_tree_graph(document: Document, item: Dict[str, Any]) -> None:
+    nodes = item.get("nodes")
+    if not isinstance(nodes, list) or not nodes:
+        return
+
+    _ensure_graphviz_available()
+
+    title = str(item.get("title") or "").strip()
+
+    graph = Digraph(comment=title or "tree_graph", strict=True)
+    graph.attr(rankdir="TB", splines="ortho", nodesep="0.9", ranksep="1.0")
+    graph.attr("edge", arrowsize="0.8")
+    graph.attr("node", shape="square", width="1.2", height="1.2", fixedsize="true", fontsize="11", margin="0.08")
+    if title:
+        graph.attr(label=title, fontsize="16", labelloc="t")
+
+    node_ids: set[str] = set()
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        index = node.get("index")
+        if index is None:
+            continue
+        node_id = str(index)
+        node_label = str(node.get("text", node_id))
+        if len(node_label) > 18:
+            node_label = textwrap.fill(node_label, width=18)
+        graph.node(node_id, node_label)
+        node_ids.add(node_id)
+
+    for node in nodes:
+        if not isinstance(node, dict):
+            continue
+        source_index = node.get("index")
+        if source_index is None:
+            continue
+        source_id = str(source_index)
+        for target_index in node.get("connected", []) or []:
+            target_id = str(target_index)
+            if target_id not in node_ids:
+                continue
+            graph.edge(source_id, target_id)
+
+    temp_dir = Path(tempfile.mkdtemp(prefix="tree_graph_"))
+    try:
+        filename = temp_dir / f"tree_graph_{uuid.uuid4().hex}"
+        try:
+            rendered_path = Path(graph.render(filename=str(filename), format="png", cleanup=True))
+        except Exception as render_error:
+            raise DocumentGenerationError(f"Failed to render tree graph: {render_error}") from render_error
+
+        if not rendered_path.exists():
+            return
+
+        usable_width = _get_document_content_width(document)
+        target_width = max(usable_width, 1)
+
+        paragraph = document.add_paragraph()
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = paragraph.add_run()
+        run.add_picture(rendered_path.as_posix(), width=Length(target_width))
+        _set_image_wrap_top_bottom(run)
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
 
 def _sort_image_payloads(image_payloads: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return sorted(
@@ -300,32 +448,6 @@ def _sort_image_payloads(image_payloads: Iterable[Dict[str, Any]]) -> List[Dict[
     )
 
 
-def _set_page_size_from_images(document: Document, image_payloads: Sequence[Dict[str, Any]]) -> None:
-    if not image_payloads:
-        return
-
-    first_with_size = next(
-        (
-            payload
-            for payload in image_payloads
-            if isinstance(payload.get("page_size_emu"), dict)
-        ),
-        None,
-    )
-    if not first_with_size:
-        return
-
-    page_size = first_with_size.get("page_size_emu") or {}
-    width = int(page_size.get("width", 0) or 0)
-    height = int(page_size.get("height", 0) or 0)
-    if not width or not height:
-        return
-
-    for section in document.sections:
-        section.page_width = Length(width)
-        section.page_height = Length(height)
-
-
 def _convert_inline_to_anchor(
     inline_element,
     left: int,
@@ -334,6 +456,8 @@ def _convert_inline_to_anchor(
     height: int,
     *,
     wrap_text: str,
+    horizontal_ref: str = "page",
+    vertical_ref: str = "page",
 ) -> None:
     drawing = inline_element.getparent()
     if drawing is None:
@@ -353,19 +477,24 @@ def _convert_inline_to_anchor(
 
     wrap_text_value = wrap_text if wrap_text in {"left", "right", "bothSides", "largest"} else "bothSides"
 
+    if wrap_text == "topAndBottom":
+        wrap_xml = "<wp:wrapTopAndBottom/>"
+    else:
+        wrap_xml = f"<wp:wrapSquare wrapText=\"{wrap_text_value}\"/>"
+
     anchor_xml = (
         f"<wp:anchor {nsdecls('wp', 'a', 'pic', 'r')} distT=\"{WRAP_DISTANCE}\" distB=\"{WRAP_DISTANCE}\" distL=\"{WRAP_DISTANCE}\" distR=\"{WRAP_DISTANCE}\" "
         f"simplePos=\"0\" relativeHeight=\"251658240\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"1\">"
         "<wp:simplePos x=\"0\" y=\"0\"/>"
-        "<wp:positionH relativeFrom=\"page\">"
+        f"<wp:positionH relativeFrom=\"{horizontal_ref}\">"
         f"<wp:posOffset>{left}</wp:posOffset>"
         "</wp:positionH>"
-        "<wp:positionV relativeFrom=\"page\">"
+        f"<wp:positionV relativeFrom=\"{vertical_ref}\">"
         f"<wp:posOffset>{top}</wp:posOffset>"
         "</wp:positionV>"
         f"<wp:extent cx=\"{width}\" cy=\"{height}\"/>"
         "<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>"
-        f"<wp:wrapSquare wrapText=\"{wrap_text_value}\"/>"
+        f"{wrap_xml}"
         f"<wp:docPr id=\"{shape_id}\" name=\"{name}\"/>"    
         "<wp:cNvGraphicFramePr>"
         "<a:graphicFrameLocks noChangeAspect=\"1\"/>"
@@ -403,6 +532,102 @@ def _convert_inline_to_anchor(
     drawing.append(anchor)
 
 
+def _convert_inline_to_top_bottom_anchor(
+    inline_element,
+    width: int,
+    height: int,
+) -> None:
+    drawing = inline_element.getparent()
+    if drawing is None:
+        return
+
+    blip = _find_descendant(inline_element, _TAG_BLIP)
+    if blip is None:
+        return
+
+    r_id = blip.get(qn("r:embed"))
+    doc_pr = _find_child(inline_element, _TAG_DOC_PR) or _find_descendant(inline_element, _TAG_DOC_PR)
+    if doc_pr is None:
+        return
+
+    shape_id = doc_pr.get("id", "1")
+    name = escape(doc_pr.get("name", f"Picture {shape_id}"))
+
+    anchor_xml = (
+        f"<wp:anchor {nsdecls('wp', 'a', 'pic', 'r')} distT=\"{WRAP_DISTANCE}\" distB=\"{WRAP_DISTANCE}\" distL=\"0\" distR=\"0\" "
+        "simplePos=\"0\" relativeHeight=\"251658240\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"0\">"
+        "<wp:simplePos x=\"0\" y=\"0\"/>"
+        "<wp:positionH relativeFrom=\"margin\">"
+        "<wp:align>center</wp:align>"
+        "</wp:positionH>"
+        "<wp:positionV relativeFrom=\"paragraph\">"
+        "<wp:posOffset>0</wp:posOffset>"
+        "</wp:positionV>"
+        f"<wp:extent cx=\"{width}\" cy=\"{height}\"/>"
+        "<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>"
+        "<wp:wrapTopAndBottom/>"
+        f"<wp:docPr id=\"{shape_id}\" name=\"{name}\"/>"
+        "<wp:cNvGraphicFramePr>"
+        "<a:graphicFrameLocks noChangeAspect=\"1\"/>"
+        "</wp:cNvGraphicFramePr>"
+        "<a:graphic>"
+        "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">"
+        "<pic:pic>"
+        "<pic:nvPicPr>"
+        f"<pic:cNvPr id=\"{shape_id}\" name=\"{name}\"/>"
+        "<pic:cNvPicPr>"
+        "<a:picLocks noChangeAspect=\"1\"/>"
+        "</pic:cNvPicPr>"
+        "</pic:nvPicPr>"
+        "<pic:blipFill>"
+        f"<a:blip r:embed=\"{r_id}\"/>"
+        "<a:stretch><a:fillRect/></a:stretch>"
+        "</pic:blipFill>"
+        "<pic:spPr bwMode=\"auto\">"
+        "<a:xfrm>"
+        "<a:off x=\"0\" y=\"0\"/>"
+        f"<a:ext cx=\"{width}\" cy=\"{height}\"/>"
+        "</a:xfrm>"
+        "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>"
+        "<a:noFill/>"
+        "<a:ln><a:noFill/></a:ln>"
+        "</pic:spPr>"
+        "</pic:pic>"
+        "</a:graphicData>"
+        "</a:graphic>"
+        "</wp:anchor>"
+    )
+
+    anchor = parse_xml(anchor_xml)
+    drawing.remove(inline_element)
+    drawing.append(anchor)
+
+
+def _set_image_wrap_top_bottom(run) -> None:
+    drawing = _find_child(run._r, _TAG_DRAWING) or _find_descendant(run._r, _TAG_DRAWING)
+    if drawing is None:
+        return
+
+    inline_element = _find_child(drawing, _TAG_INLINE) or _find_descendant(drawing, _TAG_INLINE)
+    if inline_element is None:
+        return
+
+    extent = _find_child(inline_element, _TAG_EXTENT)
+    if extent is None:
+        return
+
+    try:
+        width = int(extent.get("cx"))
+        height = int(extent.get("cy"))
+    except (TypeError, ValueError):
+        return
+
+    if not width or not height:
+        return
+
+    _convert_inline_to_top_bottom_anchor(inline_element, width, height)
+
+
 def _add_positioned_image(document: Document, image_payload: Dict[str, Any]) -> None:
     image_path_value = image_payload.get("image_path")
     if not image_path_value:
@@ -417,6 +642,28 @@ def _add_positioned_image(document: Document, image_payload: Dict[str, Any]) -> 
     top = int(position.get("top", 0) or 0)
     width = int(position.get("width", 0) or 0)
     height = int(position.get("height", 0) or 0)
+
+    if not width or not height:
+        return
+
+    section = document.sections[0] if document.sections else None
+    target_page_width = int(section.page_width) if section else A4_WIDTH_EMU
+    target_page_height = int(section.page_height) if section else A4_HEIGHT_EMU
+
+    page_size = image_payload.get("page_size_emu") or {}
+    original_page_width = int(page_size.get("width", 0) or 0)
+    original_page_height = int(page_size.get("height", 0) or 0)
+
+    scale = 1.0
+    if original_page_width and original_page_height:
+        scale_x = target_page_width / original_page_width
+        scale_y = target_page_height / original_page_height
+        scale = min(scale_x, scale_y)
+
+    left = int(round(left * scale))
+    top = int(round(top * scale))
+    width = int(round(width * scale))
+    height = int(round(height * scale))
 
     if not width or not height:
         return
@@ -448,9 +695,45 @@ def _add_positioned_image(document: Document, image_payload: Dict[str, Any]) -> 
         width,
         height,
         wrap_text=wrap_text,
+        horizontal_ref="page",
+        vertical_ref="page",
     )
 
     paragraph.alignment = WD_ALIGN_PARAGRAPH.LEFT
+
+
+def _set_image_wrap_top_bottom(run) -> None:
+    drawing = _find_child(run._r, _TAG_DRAWING) or _find_descendant(run._r, _TAG_DRAWING)
+    if drawing is None:
+        return
+
+    inline_element = _find_child(drawing, _TAG_INLINE) or _find_descendant(drawing, _TAG_INLINE)
+    if inline_element is None:
+        return
+
+    extent = _find_child(inline_element, qn("wp:extent")) or _find_descendant(inline_element, qn("wp:extent"))
+    if extent is None:
+        return
+
+    try:
+        width = int(extent.get("cx", "0"))
+        height = int(extent.get("cy", "0"))
+    except (TypeError, ValueError):
+        return
+
+    if width <= 0 or height <= 0:
+        return
+
+    _convert_inline_to_anchor(
+        inline_element,
+        0,
+        0,
+        width,
+        height,
+        wrap_text="topAndBottom",
+        horizontal_ref="margin",
+        vertical_ref="paragraph",
+    )
 
 
 def _coerce_items(data: Any) -> List[Dict[str, Any]]:
@@ -485,8 +768,6 @@ def build_docx_from_openai_response(
         if int((payload.get("page_index") or 0)) == 0
     ]
 
-    _set_page_size_from_images(document, first_page_images)
-
     should_add_national_header = any((item.get("type") or "").lower() == "national_header" for item in items)
 
     if should_add_national_header:
@@ -516,6 +797,8 @@ def build_docx_from_openai_response(
                 _add_paragraphs(document, [texts], additional)
         elif item_type == "table":
             _add_table(document, item)
+        elif item_type == "tree_graph":
+            _add_tree_graph(document, item)
         else:
             # Fallback: treat as paragraph if text exists
             text_content = item.get("text")
