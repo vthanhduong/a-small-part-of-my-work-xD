@@ -29,7 +29,7 @@ class TreeGraphDocxTestCase(unittest.TestCase):
         initial_image_count = sum(
             1 for rel in document.part.rels.values() if rel.reltype == RT.IMAGE
         )
-
+        
         item = {
             "type": "tree_graph",
             "title": "Demo graph",

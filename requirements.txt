@@ -12,3 +12,4 @@ opencv-python
 pymupdf
 Pillow
 graphviz
+pdf2docx

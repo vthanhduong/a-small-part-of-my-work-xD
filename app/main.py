@@ -9,6 +9,12 @@ from openai import OpenAI
 from .config import settings
 from .docx_generator import build_docx_from_openai_response
 from .image_extractor import extract_image_regions_from_pdf
+from .pdf_utils import (
+    PDFConversionError,
+    PDFTextDetectionError,
+    convert_pdf_to_docx,
+    is_pdf_text_searchable,
+)
 from PIL import Image
 
 app = FastAPI(
@@ -47,6 +53,7 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
         
         # Get file extension
         file_extension = file.filename.lower().split('.')[-1] if file.filename else ""
+        original_stem = Path(file.filename).stem if file.filename else "document"
         
         # Create a temporary file to upload to OpenAI
         with tempfile.NamedTemporaryFile(delete=False, suffix=f".{file_extension}") as temp_file:
@@ -73,7 +80,36 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
                 if os.path.exists(temp_file_path):
                     os.unlink(temp_file_path)
                 raise HTTPException(status_code=500, detail=f"Failed to convert image to PDF: {conversion_error}")
-        
+        pdf_is_searchable = False
+        if is_pdf:
+            try:
+                pdf_is_searchable = is_pdf_text_searchable(temp_file_path)
+            except PDFTextDetectionError as detection_error:
+                print(f"[warn] PDF text detection failed: {detection_error}")
+            except Exception as unexpected_detection_error:
+                print(f"[warn] Unexpected PDF text detection error: {unexpected_detection_error}")
+
+        if is_pdf and pdf_is_searchable:
+            try:
+                converted_docx_path = convert_pdf_to_docx(temp_file_path)
+            except PDFConversionError as conversion_error:
+                print(f"[warn] PDF conversion failed, falling back to OCR: {conversion_error}")
+            except Exception as unexpected_conversion_error:
+                print(f"[warn] Unexpected PDF conversion error, falling back to OCR: {unexpected_conversion_error}")
+            else:
+                docx_path = str(converted_docx_path)
+                download_name = f"{original_stem}_converted.docx"
+                if temp_file_path and os.path.exists(temp_file_path):
+                    os.unlink(temp_file_path)
+                    temp_file_path = None
+                background_tasks.add_task(os.remove, docx_path)
+                return FileResponse(
+                    path=docx_path,
+                    media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    filename=download_name,
+                    background=background_tasks,
+                )
+
         try:
             # Upload file to OpenAI
             client = get_openai_client()
@@ -185,6 +221,7 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
                                     "face",
                                 }
                                 Rules:
+                                - Các nội dung trong một table thì nằm trong một đối tượng table, không được quy thành paragraph hoặc đối tượng khác!
                                 - Kết quả trả về dù chỉ 1 có đối tượng thì nó vẫn luôn phải nằm trong một list! Tức kết quả trả về luôn luôn là 1 list!
                                 - Các đối tượng cần phải tuần tự từ trên xuống dưới, trái sang phải
                                 - Nếu phát hiện đoạn cần nhập CCCD/Số định danh cá nhân nếu có các ô dạng table,box thì bỏ qua, chỉ cần append dots (......) như fill field văn bản bình thường

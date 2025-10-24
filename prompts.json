@@ -1,0 +1,41 @@
+{
+  "user": {
+    "id": 101,
+    "username": "duonglazydev",
+    "email": "duong@example.com",
+    "role": "developer",
+    "active": true
+  },
+  "profile": {
+    "full_name": "Duong Nguyen",
+    "age": 26,
+    "country": "Vietnam",
+    "hobbies": ["gaming", "movies", "coding"]
+  },
+  "stats": {
+    "level": 42,
+    "elo": 1337,
+    "exp": 98215,
+    "achievements": [
+      {
+        "id": 1,
+        "name": "Bug Slayer",
+        "description": "Fix 100 bugs in a single project"
+      },
+      {
+        "id": 2,
+        "name": "AFK Master",
+        "description": "Stay idle for 10 hours straight"
+      }
+    ]
+  },
+  "settings": {
+    "theme": "dark",
+    "language": "vi",
+    "notifications": {
+      "email": false,
+      "sms": false,
+      "push": true
+    }
+  }
+}
