@@ -384,7 +384,7 @@ def _add_tree_graph(document: Document, item: Dict[str, Any]) -> None:
     graph = Digraph(comment=title or "tree_graph", strict=True)
     graph.attr(rankdir="TB", splines="ortho", nodesep="0.9", ranksep="1.0")
     graph.attr("edge", arrowsize="0.8")
-    graph.attr("node", shape="square", width="1.2", height="1.2", fixedsize="true", fontsize="11", margin="0.08")
+    graph.attr("node", shape="box", fontsize="11", margin="0.12", fixedsize="false")
     if title:
         graph.attr(label=title, fontsize="16", labelloc="t")
 

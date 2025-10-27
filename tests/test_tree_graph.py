@@ -1,10 +1,14 @@
 import tempfile
 import unittest
 from pathlib import Path
+from typing import List
 
 from docx import Document
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from PIL import Image
+from unittest.mock import patch
 
+import app.docx_generator as docx_module
 from app.docx_generator import (
     DocumentGenerationError,
     _add_tree_graph,
@@ -40,7 +44,17 @@ class TreeGraphDocxTestCase(unittest.TestCase):
             ],
         }
 
-        _add_tree_graph(document, item)
+        captured_sources: List[str] = []
+
+        def fake_render(self, filename: str, format: str = "png", cleanup: bool = True) -> str:
+            output_path = Path(f"{filename}.{format}")
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (200, 200), "white").save(output_path)
+            captured_sources.append(self.source)
+            return output_path.as_posix()
+
+        with patch.object(docx_module.Digraph, "render", new=fake_render):
+            _add_tree_graph(document, item)
 
         final_image_count = sum(
             1 for rel in document.part.rels.values() if rel.reltype == RT.IMAGE
@@ -57,6 +71,11 @@ class TreeGraphDocxTestCase(unittest.TestCase):
             output_path = Path(tmpdir) / "tree_graph_test.docx"
             document.save(output_path)
             self.assertTrue(output_path.exists())
+
+        self.assertTrue(captured_sources, "Graphviz DOT source was not captured")
+        combined_source = "\n".join(captured_sources)
+        self.assertIn("shape=\"box\"", combined_source)
+        self.assertIn("fixedsize=\"false\"", combined_source)
 
 
 if __name__ == "__main__":  # pragma: no cover

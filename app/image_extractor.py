@@ -11,6 +11,8 @@ from ultralytics import YOLO
 
 EMU_PER_POINT = 12_700  # 1 point == 1/72 inch == 12,700 EMUs
 MODEL_FILENAME = "yolo-doclaynet.pt"
+MAX_RELATIVE_WIDTH = 0.60
+MAX_RELATIVE_HEIGHT = 0.50
 
 
 @dataclass(frozen=True)
@@ -153,6 +155,17 @@ def detect_regions(
                 ]
 
                 if x2 <= x1 or y2 <= y1:
+                    continue
+
+                page_width = max(page.width_px, 1)
+                page_height = max(page.height_px, 1)
+                region_width = x2 - x1
+                region_height = y2 - y1
+
+                if (
+                    region_width / page_width >= MAX_RELATIVE_WIDTH
+                    or region_height / page_height >= MAX_RELATIVE_HEIGHT
+                ):
                     continue
 
                 crop = page_image[y1:y2, x1:x2]
