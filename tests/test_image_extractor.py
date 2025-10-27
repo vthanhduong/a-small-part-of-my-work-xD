@@ -6,8 +6,8 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
-import app.image_extractor as image_extractor
-from app.image_extractor import PageImage
+import app.services.image_extractor as image_extractor
+from app.services.image_extractor import PageImage
 
 
 class DummyScalar:

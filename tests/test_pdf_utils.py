@@ -4,7 +4,7 @@ from pathlib import Path
 
 import fitz
 
-from app.pdf_utils import convert_pdf_to_docx, is_pdf_text_searchable
+from app.services.pdf_utils import convert_pdf_to_docx, is_pdf_text_searchable
 
 
 def _create_pdf(path: Path, text: str | None) -> None:

@@ -6,10 +6,10 @@ from fastapi import BackgroundTasks, FastAPI, File, UploadFile, HTTPException
 from fastapi.responses import FileResponse
 from openai import OpenAI
 
-from .config import settings
-from .docx_generator import build_docx_from_openai_response
-from .image_extractor import extract_image_regions_from_pdf
-from .pdf_utils import (
+from .core.config import settings
+from .services.docx_generator import build_docx_from_openai_response
+from .services.image_extractor import extract_image_regions_from_pdf
+from .services.pdf_utils import (
     PDFConversionError,
     PDFTextDetectionError,
     convert_pdf_to_docx,

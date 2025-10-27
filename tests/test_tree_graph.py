@@ -8,8 +8,8 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from PIL import Image
 from unittest.mock import patch
 
-import app.docx_generator as docx_module
-from app.docx_generator import (
+import app.services.docx_generator as docx_module
+from app.services.docx_generator import (
     DocumentGenerationError,
     _add_tree_graph,
     _ensure_graphviz_available,
