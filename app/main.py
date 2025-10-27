@@ -140,6 +140,7 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
             response = client.responses.create(
                 model=settings.llm_model,
                 reasoning={ "effort": "minimal" },
+                # instruction
                 input=[
                     {
                         "role": "user",

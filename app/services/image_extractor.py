@@ -11,8 +11,8 @@ from ultralytics import YOLO
 
 EMU_PER_POINT = 12_700  # 1 point == 1/72 inch == 12,700 EMUs
 MODEL_FILENAME = "yolo-doclaynet.pt"
-MAX_RELATIVE_WIDTH = 0.60
-MAX_RELATIVE_HEIGHT = 0.50
+MAX_RELATIVE_WIDTH = 0.60 # 60% width of the root picture
+MAX_RELATIVE_HEIGHT = 0.50 # 50% height of the root picture
 
 
 @dataclass(frozen=True)
