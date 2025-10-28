@@ -1,5 +1,5 @@
 services:
-  app:
+  doc-int-app:
     build: .
     ports:
       - "8000:8000"

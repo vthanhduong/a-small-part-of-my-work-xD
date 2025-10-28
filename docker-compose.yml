@@ -1,10 +1,10 @@
 services:
-  app:
+  doc-int-app:
     build: .
     ports:
       - "8000:8000"
     environment:
-      - DEBUG=True
+      - DEBUG=False
     volumes:
       - .:/app
       - /app/Lib  # Exclude virtual environment from volume mount
