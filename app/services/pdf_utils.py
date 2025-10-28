@@ -211,7 +211,7 @@ def bundle_images_to_pdf(
                 processed.save(
                     buffer,
                     format="JPEG",
-                    quality=80,
+                    quality=50,
                     optimize=True,
                     progressive=True,
                 )
