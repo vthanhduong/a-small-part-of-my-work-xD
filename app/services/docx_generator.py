@@ -322,7 +322,7 @@ def _ensure_graphviz_available() -> None:
 
     # Try configured path from settings if provided
     try:
-        from .config import settings
+        from ..core.config import settings
     except Exception:  # pragma: no cover - fallback if settings unavailable
         settings = None
 
@@ -381,8 +381,14 @@ def _add_tree_graph(document: Document, item: Dict[str, Any]) -> None:
 
     title = str(item.get("title") or "").strip()
 
+    orientation = str(item.get("orientation") or "vertical").strip().lower()
+    if orientation not in {"horizontal", "vertical"}:
+        orientation = "vertical"
+
+    rankdir = "LR" if orientation == "horizontal" else "TB"
+
     graph = Digraph(comment=title or "tree_graph", strict=True)
-    graph.attr(rankdir="TB", splines="ortho", nodesep="0.9", ranksep="1.0")
+    graph.attr(rankdir=rankdir, splines="ortho", nodesep="0.9", ranksep="1.0")
     graph.attr("edge", arrowsize="0.8")
     graph.attr("node", shape="box", fontsize="11", margin="0.12", fixedsize="false")
     if title:
