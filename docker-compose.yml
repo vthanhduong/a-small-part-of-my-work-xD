@@ -5,6 +5,7 @@ services:
       - "8000:8000"
     environment:
       - DEBUG=False
+    restart: always
     volumes:
       - .:/app
       - /app/Lib  # Exclude virtual environment from volume mount
