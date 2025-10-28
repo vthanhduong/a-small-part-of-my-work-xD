@@ -17,6 +17,11 @@ RUN apt-get update && apt-get install -y \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Install uvicorn & gunicorn
+RUN pip install --no-cache-dir "uvicorn[standard]" gunicorn
+
+RUN apt-get update && apt-get install ffmpeg libsm6 libxext6 graphviz -y
+
 # Copy application code
 COPY app/ ./app/
 COPY .env ./

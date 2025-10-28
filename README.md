@@ -5,11 +5,9 @@ A FastAPI application that sends uploaded documents (PDF, DOCX, images) directly
 ## Features
 
 - Upload and send PDF files directly to OpenAI
-- Upload and send DOCX files directly to OpenAI  
 - Upload and send image files directly to OpenAI (PNG, JPG, JPEG, GIF, WebP, BMP)
+- Receive converted DOCX file
 - Integration with OpenAI gpt-5-mini model
-- Customizable prompts (default: "Sample prompt here")
-- Docker support with hot-reload for development
 
 ## Requirements
 
@@ -45,8 +43,16 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
 ### Using Docker
 
+Development
+
 ```bash
-docker-compose up --build
+docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
+Production
+
+```bash
+docker-compose -f docker-compose.yml -f up -d --build
 ```
 
 ## API Endpoints
@@ -100,17 +106,22 @@ docker-compose up --build
 The project structure:
 ```
 ├── app/
-│   ├── __init__.py
-│   ├── main.py          # FastAPI application
-│   └── config.py        # Configuration settings
-├── docker-compose.yml   # Docker compose configuration
-├── Dockerfile          # Docker image definition
-├── requirements.txt    # Python dependencies  
-├── run.py             # Development server script
-├── .env               # Environment variables
-└── README.md          # This file
+│   ├── core/
+│   │   └── config.py            # Configuration settings
+│   ├── services/
+│   │   ├── docx_generator.py    # Document (docx) generator
+│   │   ├── image_extractor.py   # Input image extractor
+│   │   ├── pdf_utils.py         # Pdf converter, regconizer
+│   │   └── yolo-doclaynet.pt    # YOLO pre-trained image extractor model
+│   └── main.py                 # FastAPI application implementation
+├── tests/
+│   ├── test_image_extractor.py # Image extraction tests
+│   ├── test_pdf_utils.py       # Pdf conversion, recognition tests
+│   └── test_tree_graphs.py     # Tree graph generation tests
+├── docker-compose.yml          # Docker compose default configuration for production
+├── docker-compose.dev.yml      # Docker compose default configuration for development
+├── Dockerfile                  # Docker image definition
+├── requirements.txt            # Python dependencies  
+├── .env                        # Environment variables
+└── README.md                   # This file
 ```
-
-## Note
-
-This implementation sends files directly to OpenAI API. For document files (PDF, DOCX), the current OpenAI API may require text extraction first. If you encounter issues with direct file sending, you may need to implement text extraction as a preprocessing step.
