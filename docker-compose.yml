@@ -12,4 +12,4 @@ services:
       - /app/Scripts  # Exclude virtual environment from volume mount
     env_file:
       - .env
-    command: gunicorn app.main:app -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
+    command: gunicorn app.main:app -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000 --timeout 120
