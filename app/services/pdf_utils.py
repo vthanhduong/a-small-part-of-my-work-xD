@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import io
+import tempfile
 from pathlib import Path
 from typing import Iterable, Optional
 
 import fitz
+from PIL import Image
 from pdf2docx import Converter
 
 
@@ -17,6 +20,10 @@ class PDFTextDetectionError(PDFProcessingError):
 
 class PDFConversionError(PDFProcessingError):
     """Raised when converting PDF to DOCX fails."""
+
+
+class PDFImageBundlingError(PDFProcessingError):
+    """Raised when converting one or more images into a PDF fails."""
 
 
 _MIN_MEANINGFUL_WORDS = 3
@@ -157,3 +164,74 @@ def convert_pdf_to_docx(
             converter.close()
 
     return destination_path.resolve()
+
+
+def bundle_images_to_pdf(
+    images: Iterable[tuple[str, bytes]],
+    *,
+    temp_dir: str | Path | None = None,
+) -> Path:
+    """Combine one or more images into a single multi-page PDF.
+
+    Parameters
+    ----------
+    images:
+        Iterable of ``(filename, data)`` pairs. ``data`` must be the raw
+        image bytes. Each image becomes a dedicated page in the generated PDF
+        in the order provided.
+    temp_dir:
+        Optional directory in which to materialize the temporary PDF file.
+        When omitted the system default temporary directory is used.
+    """
+
+    image_items = list(images)
+    if not image_items:
+        raise PDFImageBundlingError("No images provided for PDF bundling")
+
+    document = fitz.open()
+    try:
+        for index, (filename, data) in enumerate(image_items):
+            if not data:
+                raise PDFImageBundlingError(
+                    f"Image at position {index + 1} is empty and cannot be added to PDF"
+                )
+
+            try:
+                with Image.open(io.BytesIO(data)) as source:
+                    processed = source.convert("RGB") if source.mode != "RGB" else source.copy()
+            except Exception as exc:
+                raise PDFImageBundlingError(
+                    f"Failed to decode image '{filename or index + 1}': {exc}"
+                ) from exc
+
+            try:
+                width, height = processed.size
+                page = document.new_page(width=float(width), height=float(height))
+                buffer = io.BytesIO()
+                processed.save(
+                    buffer,
+                    format="JPEG",
+                    quality=80,
+                    optimize=True,
+                    progressive=True,
+                )
+                page.insert_image(
+                    fitz.Rect(0.0, 0.0, float(width), float(height)),
+                    stream=buffer.getvalue(),
+                )
+            finally:
+                processed.close()
+
+        pdf_bytes = document.tobytes()
+    except Exception as exc:
+        raise PDFImageBundlingError(
+            f"Failed to bundle images into PDF: {exc}"
+        ) from exc
+    finally:
+        document.close()
+
+    temp_file = tempfile.NamedTemporaryFile(delete=False, suffix=".pdf", dir=temp_dir)
+    with temp_file:
+        temp_file.write(pdf_bytes)
+
+    return Path(temp_file.name)

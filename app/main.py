@@ -12,11 +12,12 @@ from .services.docx_generator import build_docx_from_openai_response
 from .services.image_extractor import extract_image_regions_from_pdf
 from .services.pdf_utils import (
     PDFConversionError,
+    PDFImageBundlingError,
     PDFTextDetectionError,
+    bundle_images_to_pdf,
     convert_pdf_to_docx,
     is_pdf_text_searchable,
 )
-from PIL import Image
 
 app = FastAPI(
     title=settings.app_name,
@@ -37,58 +38,164 @@ def get_openai_client():
 
 
 @app.get("/")
-async def root():
+async def health_check():
     """Health check endpoint"""
     return {"message": "Document Processing API is running"}
 
 
+@app.delete("/openai/files/{file_id}")
+async def delete_openai_file(file_id: str):
+    """Delete a specific file stored in OpenAI's file storage."""
+    client = get_openai_client()
+
+    try:
+        result = client.files.delete(file_id)
+    except Exception as exc:  # pragma: no cover - surfaced via tests
+        raise HTTPException(status_code=500, detail=f"Failed to delete file '{file_id}': {exc}") from exc
+
+    deleted_flag = False
+    if isinstance(result, dict):
+        deleted_flag = bool(result.get("deleted", False))
+    else:
+        deleted_flag = bool(getattr(result, "deleted", False))
+
+    return {"file_id": file_id, "deleted": deleted_flag}
+
+
+@app.delete("/openai/files")
+async def purge_openai_files():
+    """Delete every file stored in OpenAI's file storage."""
+    client = get_openai_client()
+
+    try:
+        listing = client.files.list()
+    except Exception as exc:  # pragma: no cover - surfaced via tests
+        raise HTTPException(status_code=500, detail=f"Failed to list OpenAI files: {exc}") from exc
+
+    raw_items = []
+    if isinstance(listing, dict):
+        raw_items = list(listing.get("data", []))
+    else:
+        raw_items = list(getattr(listing, "data", []) or [])
+
+    file_ids: list[str] = []
+    for item in raw_items:
+        if isinstance(item, dict):
+            file_id = item.get("id")
+        else:
+            file_id = getattr(item, "id", None)
+        if file_id:
+            file_ids.append(str(file_id))
+
+    deleted: list[str] = []
+    failed: dict[str, str] = {}
+
+    for file_id in file_ids:
+        try:
+            response = client.files.delete(file_id)
+            flag = bool(response.get("deleted", False)) if isinstance(response, dict) else bool(getattr(response, "deleted", False))
+            if flag:
+                deleted.append(file_id)
+            else:
+                failed[file_id] = "Deletion not confirmed"
+        except Exception as exc:  # pragma: no cover - surfaced via tests
+            failed[file_id] = str(exc)
+
+    return {
+        "requested": file_ids,
+        "deleted": deleted,
+        "failed": failed,
+    }
+
+
 @app.post("/process-document")
-async def process_document(background_tasks: BackgroundTasks, file: UploadFile = File(...)):
+async def process_document(background_tasks: BackgroundTasks, files: list[UploadFile] = File(...)):
     """
     Process uploaded document using OpenAI's new file API
     Supports all file types that OpenAI accepts
     """
     try:
-        temp_file_path = None
-        docx_path = None
-        uploaded_file_id = None
+        temp_file_path: str | None = None
+        docx_path: str | None = None
+        uploaded_file_id: str | None = None
         yolo_workspace: Path | None = None
-        image_regions = []
-        # Read file content
-        file_content = await file.read()
-        
-        if not file_content:
-            raise HTTPException(status_code=400, detail="Empty file uploaded")
-        
-        # Get file extension
-        file_extension = file.filename.lower().split('.')[-1] if file.filename else ""
-        original_stem = Path(file.filename).stem if file.filename else "document"
-        
-        # Create a temporary file to upload to OpenAI
-        with tempfile.NamedTemporaryFile(delete=False, suffix=f".{file_extension}") as temp_file:
-            temp_file.write(file_content)
-            temp_file_path = temp_file.name
+        image_regions: list[Path] = []
 
-        lower_ext = file_extension.lower()
-        is_image = lower_ext in ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp']
-        is_pdf = lower_ext == 'pdf'
+        if not files:
+            raise HTTPException(status_code=400, detail="No files uploaded")
 
-        if is_image:
+        primary_file = files[0]
+        original_filename = primary_file.filename or "document"
+        original_stem = Path(original_filename).stem if original_filename else "document"
+
+        primary_extension = ""
+        if "." in original_filename:
+            primary_extension = original_filename.rsplit(".", 1)[-1].lower()
+
+        image_extensions = {"jpg", "jpeg", "png", "gif", "bmp", "webp", "tif", "tiff"}
+        is_pdf = primary_extension == "pdf"
+        is_image = primary_extension in image_extensions
+
+        if not is_pdf and not is_image:
+            raise HTTPException(
+                status_code=400,
+                detail="Unsupported file type. Upload a PDF or image file.",
+            )
+
+        if is_pdf:
+            file_content = await primary_file.read()
+            if not file_content:
+                raise HTTPException(status_code=400, detail="Empty file uploaded")
+            suffix = f".{primary_extension}" if primary_extension else ".pdf"
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_file:
+                temp_file.write(file_content)
+                temp_file_path = temp_file.name
+            await primary_file.close()
+            for extra_file in files[1:]:
+                try:
+                    await extra_file.close()
+                except Exception:
+                    continue
+        else:
+            image_payloads: list[tuple[str, bytes]] = []
+            for index, upload in enumerate(files):
+                filename = upload.filename or f"image_{index + 1}"
+                image_ext = ""
+                if "." in filename:
+                    image_ext = filename.rsplit(".", 1)[-1].lower()
+                if image_ext not in image_extensions:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="When the first file is an image, every uploaded file must also be an image.",
+                    )
+                content = await upload.read()
+                if not content:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Empty file uploaded: {filename}",
+                    )
+                image_payloads.append((filename, content))
+                try:
+                    await upload.close()
+                except Exception:
+                    continue
+
             try:
-                with Image.open(temp_file_path) as img:
-                    rgb_image = img.convert("RGB")
-                    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as converted_file:
-                        rgb_image.save(converted_file, format="PDF")
-                        converted_pdf_path = converted_file.name
-                os.unlink(temp_file_path)
-                temp_file_path = converted_pdf_path
-                file_extension = "pdf"
-                lower_ext = "pdf"
-                is_pdf = True
-            except Exception as conversion_error:
-                if os.path.exists(temp_file_path):
-                    os.unlink(temp_file_path)
-                raise HTTPException(status_code=500, detail=f"Failed to convert image to PDF: {conversion_error}")
+                bundled_pdf_path = bundle_images_to_pdf(image_payloads)
+                print('[step] images bundled')
+            except PDFImageBundlingError as bundling_error:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Failed to combine images into PDF: {bundling_error}",
+                ) from bundling_error
+
+            temp_file_path = str(bundled_pdf_path)
+            primary_extension = "pdf"
+            is_pdf = True
+
+        if not temp_file_path:
+            raise HTTPException(status_code=500, detail="Failed to prepare uploaded file for processing")
+
         pdf_is_searchable = False
         if is_pdf:
             try:
@@ -121,6 +228,7 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
 
         try:
             # Upload file to OpenAI
+            print('[step] uploading file to OpenAI file API')
             client = get_openai_client()
             with open(temp_file_path, "rb") as f:
                 uploaded_file = client.files.create(
@@ -144,7 +252,7 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
                 "type": "input_file",
                 "file_id": uploaded_file.id,
             }
-            
+            print('[step] generating response')
             # Create response using the new OpenAI API
             response = client.responses.create(
                 model=settings.llm_model,
@@ -249,12 +357,11 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
                     }
                 ]
             )
-            print(response.output_text)
             with tempfile.NamedTemporaryFile(delete=False, suffix=".docx") as docx_temp:
                 docx_path = docx_temp.name
 
             try:
-                print('Document building')
+                print('[step] document building')
                 build_docx_from_openai_response(
                     response.output_text,
                     Path(docx_path),
@@ -273,10 +380,9 @@ async def process_document(background_tasks: BackgroundTasks, file: UploadFile =
                 shutil.rmtree(yolo_workspace, ignore_errors=True)
                 yolo_workspace = None
             # Prepare DOCX file response
-            original_stem = Path(file.filename).stem if file.filename else "document"
             download_name = f"{original_stem}_processed.docx"
-            print(response.output_text)
             background_tasks.add_task(os.remove, docx_path)
+            print('[finish] returning streaming file')
             headers = {}
             if uploaded_file_id:
                 headers["X-OpenAI-File-ID"] = uploaded_file_id
