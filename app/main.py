@@ -3,6 +3,7 @@ import os
 import shutil
 from pathlib import Path
 from fastapi import BackgroundTasks, FastAPI, File, UploadFile, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from openai import OpenAI
 
@@ -20,6 +21,14 @@ from PIL import Image
 app = FastAPI(
     title=settings.app_name,
     debug=settings.debug
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+    allow_credentials=False,
 )
 
 # Initialize OpenAI client - will be created when needed
