@@ -384,7 +384,7 @@ def _add_tree_graph(document: Document, item: Dict[str, Any]) -> None:
     orientation = str(item.get("orientation") or "vertical").strip().lower()
     if orientation not in {"horizontal", "vertical"}:
         orientation = "vertical"
-
+    print(orientation)
     rankdir = "LR" if orientation == "horizontal" else "TB"
 
     graph = Digraph(comment=title or "tree_graph", strict=True)

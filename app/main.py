@@ -301,7 +301,7 @@ async def process_document(background_tasks: BackgroundTasks, files: list[Upload
                                 },
                                 {
                                 type: "tree_graph",
-                                orientation: "vertical" | "horizontal"
+                                orientation: "horizontal" || "vertical" 
                                 title: "graph-title" | empty,
                                 "nodes": [
                                 {
@@ -350,7 +350,8 @@ async def process_document(background_tasks: BackgroundTasks, files: list[Upload
                                 - Cấu trúc "table" border = none, áp dụng trong trường hợp có xuất hiện văn bản column (có khoảng cách giữa chúng) hoặc các phần chữ ký, ngày tháng nằm, địa điểm,... cùng hàng
                                 - Hãy linh hoạt trong cấu trúc columns và thiết kế nó thành table một cách hợp lý, các table dạng này sẽ có các columns header = empty string và border = none
                                 - title của đối tượng `tree-graph` chỉ tồn tại khi có một text nằm ngoài graph mang ý nghĩa đại diện cho `tree-graph` đó, nếu không có thì title = empty string, không được tự ý 'tạo' title!
-                                - orientation của đối tượng `tree-graph` là hướng của graph, trường hợp KHÔNG THỂ phân biệt hoặc cấu trúc quá phức tạp không có hướng rõ ràng thì mặc định là vertical
+                                - orientation của đối tượng `tree-graph` là hướng của graph
+                                - Nếu văn bản, đối tượng không rõ để nhận diện, hãy bỏ qua, tuyệt đối không được chú thích hoặc bịa thông tin!
                                 """,
                             },
                         ]
