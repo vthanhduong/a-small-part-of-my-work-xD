@@ -139,7 +139,7 @@ async def process_document(background_tasks: BackgroundTasks, files: list[Upload
         if not is_pdf and not is_image:
             raise HTTPException(
                 status_code=400,
-                detail="Unsupported file type. Upload a PDF or image file.",
+                detail="Unsupported file type. Upload at least one PDF or image file.",
             )
 
         if is_pdf:
@@ -340,8 +340,9 @@ async def process_document(background_tasks: BackgroundTasks, files: list[Upload
                                     "face",
                                 }
                                 Rules:
-                                - Các nội dung trong một table thì nằm trong một đối tượng table, không được quy thành paragraph hoặc đối tượng khác!
                                 - Kết quả trả về dù chỉ 1 có đối tượng thì nó vẫn luôn phải nằm trong một list! Tức kết quả trả về luôn luôn là 1 list!
+                                - Nếu văn bản, đối tượng không rõ để nhận diện, hãy bỏ qua, tuyệt đối không được chú thích hoặc bịa thông tin, không được tự ý thêm thông tin không liên quan vào!
+                                - Các nội dung trong một table thì nằm trong một đối tượng table, không được quy thành paragraph hoặc đối tượng khác!
                                 - Các đối tượng cần phải tuần tự từ trên xuống dưới, trái sang phải
                                 - Nếu phát hiện đoạn cần nhập CCCD/Số định danh cá nhân nếu có các ô dạng table,box thì bỏ qua, chỉ cần append dots (......) như fill field văn bản bình thường
                                 - Bỏ qua các picture, figure hoặc shape (table KHÔNG PHẢI LÀ shape)
@@ -351,7 +352,6 @@ async def process_document(background_tasks: BackgroundTasks, files: list[Upload
                                 - Hãy linh hoạt trong cấu trúc columns và thiết kế nó thành table một cách hợp lý, các table dạng này sẽ có các columns header = empty string và border = none
                                 - title của đối tượng `tree-graph` chỉ tồn tại khi có một text nằm ngoài graph mang ý nghĩa đại diện cho `tree-graph` đó, nếu không có thì title = empty string, không được tự ý 'tạo' title!
                                 - orientation của đối tượng `tree-graph` là hướng của graph
-                                - Nếu văn bản, đối tượng không rõ để nhận diện, hãy bỏ qua, tuyệt đối không được chú thích hoặc bịa thông tin!
                                 """,
                             },
                         ]

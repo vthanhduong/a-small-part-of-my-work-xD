@@ -23,6 +23,7 @@ class TreeGraphDocxTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:  # pragma: no cover - only runs in tests
         try:
+            # should test!
             _ensure_graphviz_available()
         except DocumentGenerationError as exc:  # pragma: no cover - skip when graphviz missing
             raise unittest.SkipTest(f"Graphviz not available: {exc}")
