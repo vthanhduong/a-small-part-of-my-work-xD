@@ -26,7 +26,7 @@ class PDFImageBundlingError(PDFProcessingError):
     """Raised when converting one or more images into a PDF fails."""
 
 
-_MIN_MEANINGFUL_WORDS = 3
+_MIN_MEANINGFUL_WORDS = 30
 
 
 def _count_non_space_characters(text: str) -> int:
@@ -91,7 +91,7 @@ def _candidate_page_indices(total_pages: int, pages_to_check: int) -> Iterable[i
 def is_pdf_text_searchable(
     pdf_path: str | Path,
     *,
-    min_chars: int = 10,
+    min_chars: int = 200,
     pages_to_check: int = 8,
 ) -> bool:
     """Return True if the PDF contains extractable text.
