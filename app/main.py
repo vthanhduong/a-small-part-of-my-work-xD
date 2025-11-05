@@ -341,6 +341,7 @@ async def process_document(background_tasks: BackgroundTasks, files: list[Upload
                                 }
                                 Rules:
                                 - Kết quả trả về dù chỉ 1 có đối tượng thì nó vẫn luôn phải nằm trong một list! Tức kết quả trả về luôn luôn là 1 list!
+                                - Danh sách kết quả trả về chỉ nên có 1 đối tượng national_header (thường nằm ở đầu danh sách) hoặc không có, không thể có 2 đối tượng này trong cùng 1 danh sách!
                                 - Nếu văn bản, đối tượng không rõ để nhận diện, hãy bỏ qua, tuyệt đối không được chú thích hoặc bịa thông tin, không được tự ý thêm thông tin không liên quan vào!
                                 - Các nội dung trong một table thì nằm trong một đối tượng table, không được quy thành paragraph hoặc đối tượng khác!
                                 - Các đối tượng cần phải tuần tự từ trên xuống dưới, trái sang phải
