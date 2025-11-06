@@ -7,6 +7,8 @@ from fastapi import BackgroundTasks, FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 import uuid
+
+from app.response_models.response_models import DocumentProcess, DocumentProcessRequest
 from .core.database import create_tables, database, documents
 
 from .core.config import settings
@@ -228,73 +230,73 @@ async def health_check():
     return {"message": "Document Processing API is running"}
 
 
-@app.delete("/openai/files/{file_id}")
-async def delete_openai_file(file_id: str):
-    """Delete a specific file stored in OpenAI's file storage."""
-    client = get_openai_client()
+# @app.delete("/openai/files/{file_id}")
+# async def delete_openai_file(file_id: str):
+#     """Delete a specific file stored in OpenAI's file storage."""
+#     client = get_openai_client()
 
-    try:
-        result = client.files.delete(file_id)
-    except Exception as exc:  # pragma: no cover - surfaced via tests
-        raise HTTPException(status_code=500, detail=f"Failed to delete file '{file_id}': {exc}") from exc
+#     try:
+#         result = client.files.delete(file_id)
+#     except Exception as exc:  # pragma: no cover - surfaced via tests
+#         raise HTTPException(status_code=500, detail=f"Failed to delete file '{file_id}': {exc}") from exc
 
-    deleted_flag = False
-    if isinstance(result, dict):
-        deleted_flag = bool(result.get("deleted", False))
-    else:
-        deleted_flag = bool(getattr(result, "deleted", False))
+#     deleted_flag = False
+#     if isinstance(result, dict):
+#         deleted_flag = bool(result.get("deleted", False))
+#     else:
+#         deleted_flag = bool(getattr(result, "deleted", False))
 
-    return {"file_id": file_id, "deleted": deleted_flag}
+#     return {"file_id": file_id, "deleted": deleted_flag}
 
 
-@app.delete("/openai/files")
-async def purge_openai_files():
-    """Delete every file stored in OpenAI's file storage."""
-    client = get_openai_client()
+# @app.delete("/openai/files")
+# async def purge_openai_files():
+#     """Delete every file stored in OpenAI's file storage."""
+#     client = get_openai_client()
 
-    try:
-        listing = client.files.list()
-    except Exception as exc:  # pragma: no cover - surfaced via tests
-        raise HTTPException(status_code=500, detail=f"Failed to list OpenAI files: {exc}") from exc
+#     try:
+#         listing = client.files.list()
+#     except Exception as exc:  # pragma: no cover - surfaced via tests
+#         raise HTTPException(status_code=500, detail=f"Failed to list OpenAI files: {exc}") from exc
 
-    raw_items = []
-    if isinstance(listing, dict):
-        raw_items = list(listing.get("data", []))
-    else:
-        raw_items = list(getattr(listing, "data", []) or [])
+#     raw_items = []
+#     if isinstance(listing, dict):
+#         raw_items = list(listing.get("data", []))
+#     else:
+#         raw_items = list(getattr(listing, "data", []) or [])
 
-    file_ids: list[str] = []
-    for item in raw_items:
-        if isinstance(item, dict):
-            file_id = item.get("id")
-        else:
-            file_id = getattr(item, "id", None)
-        if file_id:
-            file_ids.append(str(file_id))
+#     file_ids: list[str] = []
+#     for item in raw_items:
+#         if isinstance(item, dict):
+#             file_id = item.get("id")
+#         else:
+#             file_id = getattr(item, "id", None)
+#         if file_id:
+#             file_ids.append(str(file_id))
 
-    deleted: list[str] = []
-    failed: dict[str, str] = {}
+#     deleted: list[str] = []
+#     failed: dict[str, str] = {}
 
-    for file_id in file_ids:
-        try:
-            response = client.files.delete(file_id)
-            flag = bool(response.get("deleted", False)) if isinstance(response, dict) else bool(getattr(response, "deleted", False))
-            if flag:
-                deleted.append(file_id)
-            else:
-                failed[file_id] = "Deletion not confirmed"
-        except Exception as exc:  # pragma: no cover - surfaced via tests
-            failed[file_id] = str(exc)
+#     for file_id in file_ids:
+#         try:
+#             response = client.files.delete(file_id)
+#             flag = bool(response.get("deleted", False)) if isinstance(response, dict) else bool(getattr(response, "deleted", False))
+#             if flag:
+#                 deleted.append(file_id)
+#             else:
+#                 failed[file_id] = "Deletion not confirmed"
+#         except Exception as exc:  # pragma: no cover - surfaced via tests
+#             failed[file_id] = str(exc)
 
-    return {
-        "requested": file_ids,
-        "deleted": deleted,
-        "failed": failed,
-    }
+#     return {
+#         "requested": file_ids,
+#         "deleted": deleted,
+#         "failed": failed,
+#     }
 
 
 @app.post("/process-document")
-async def process_document(background_tasks: BackgroundTasks, files: list[UploadFile] = File(...)):
+async def process_document(background_tasks: BackgroundTasks, files: list[UploadFile] = File(...)) -> DocumentProcessRequest:
     if not files:
         raise HTTPException(status_code=400, detail="No files uploaded")
 
@@ -385,7 +387,7 @@ async def process_document(background_tasks: BackgroundTasks, files: list[Upload
 
 
 @app.get("/documents/{document_id}")
-async def get_document_status(document_id: str):
+async def get_document_status(document_id: str) -> DocumentProcess:
     """Get the processing status of a document."""
     query = documents.select().where(documents.c.id == document_id)
     result = await database.fetch_one(query)
