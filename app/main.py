@@ -3,7 +3,8 @@ import tempfile
 import os
 import shutil
 from pathlib import Path
-from fastapi import BackgroundTasks, FastAPI, File, UploadFile, HTTPException
+from urllib.parse import quote
+from fastapi import BackgroundTasks, FastAPI, File, Response, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 import uuid
@@ -52,6 +53,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
     allow_credentials=False,
+    expose_headers=["Content-Disposition"],
 )
 
 # Initialize OpenAI client - will be created when needed
@@ -400,7 +402,6 @@ async def get_document_status(document_id: str) -> DocumentProcess:
 
 @app.get("/documents/{document_id}/download")
 async def download_document(document_id: str):
-    """Download the processed document."""
     query = documents.select().where(documents.c.id == document_id)
     result = await database.fetch_one(query)
     if result is None:
@@ -412,12 +413,22 @@ async def download_document(document_id: str):
     stored_filename = result["stored_filename"]
     original_filename = result["original_filename"]
     file_path = GENERATED_DOCS_DIR / stored_filename
-    
+
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Processed file not found on server.")
 
-    return FileResponse(
-        path=file_path,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        filename=f"{Path(original_filename).stem}_processed.docx",
+    filename = f"{Path(original_filename).stem}_ama_converted_document.docx"
+    encoded_name = quote(filename)
+
+    with open(file_path, "rb") as f:
+        file_data = f.read()
+
+    headers = {
+        "Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}"
+    }
+
+    return Response(
+        content=file_data,
+        media_type="application/octet-stream",
+        headers=headers,
     )
