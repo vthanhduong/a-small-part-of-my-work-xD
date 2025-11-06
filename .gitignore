@@ -6,3 +6,4 @@ share/
 prompt.txt
 *.pyc
 __pycache__/
+generated_documents/
