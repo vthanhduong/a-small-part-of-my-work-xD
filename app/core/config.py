@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     port: int = Field(8000, env="PORT")
     llm_model: str = Field("gpt-5-mini", env="LLM_MODEL")
     graphviz_bin_path: str | None = Field(None, env="GRAPHVIZ_BIN_PATH")
-
+    database_url: str = Field("", env="DATABASE_URL")
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

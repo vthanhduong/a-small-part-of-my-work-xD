@@ -235,3 +235,76 @@ def bundle_images_to_pdf(
         temp_file.write(pdf_bytes)
 
     return Path(temp_file.name)
+
+
+def split_pdf_into_chunks(
+    pdf_path: str | Path,
+    *,
+    chunk_size: int,
+    output_dir: str | Path,
+) -> list[Path]:
+    """Splits a PDF into smaller PDFs, each with a maximum of `chunk_size` pages.
+
+    Parameters
+    ----------
+    pdf_path:
+        Path to the source PDF file.
+    chunk_size:
+        The maximum number of pages per chunk.
+    output_dir:
+        Directory to save the chunked PDF files.
+
+    Returns
+    -------
+    A list of paths to the created PDF chunks.
+    """
+    source_path = Path(pdf_path)
+    if not source_path.exists():
+        raise FileNotFoundError(source_path)
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive")
+
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+
+    chunk_paths: list[Path] = []
+    try:
+        document = fitz.open(source_path.as_posix())
+    except Exception as exc:
+        raise PDFProcessingError(f"Unable to open PDF for splitting: {exc}") from exc
+
+    try:
+        total_pages = document.page_count
+        for i in range(0, total_pages, chunk_size):
+            chunk_doc = fitz.open()
+            start_page = i
+            end_page = min(i + chunk_size, total_pages)
+            chunk_doc.insert_pdf(document, from_page=start_page, to_page=end_page - 1)
+
+            chunk_filename = f"{source_path.stem}_chunk_{i // chunk_size + 1}.pdf"
+            chunk_filepath = output_path / chunk_filename
+            chunk_doc.save(chunk_filepath.as_posix())
+            chunk_doc.close()
+            chunk_paths.append(chunk_filepath)
+    except Exception as exc:
+        raise PDFProcessingError(f"Failed to split PDF into chunks: {exc}") from exc
+    finally:
+        document.close()
+
+    return chunk_paths
+
+
+def get_pdf_page_count(pdf_path: str | Path) -> int:
+    """Return the number of pages in a PDF file."""
+    path = Path(pdf_path)
+    if not path.exists():
+        raise FileNotFoundError(path)
+    try:
+        document = fitz.open(path.as_posix())
+        count = document.page_count
+    except Exception as exc:
+        raise PDFProcessingError(f"Unable to open PDF to count pages: {exc}") from exc
+    finally:
+        if "document" in locals() and document:
+            document.close()
+    return count

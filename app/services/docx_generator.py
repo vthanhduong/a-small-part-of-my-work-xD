@@ -473,7 +473,9 @@ def _convert_inline_to_anchor(
         return
 
     r_id = blip.get(qn("r:embed"))
-    doc_pr = _find_child(inline_element, _TAG_DOC_PR) or _find_descendant(inline_element, _TAG_DOC_PR)
+    doc_pr = _find_child(inline_element, _TAG_DOC_PR)
+    if doc_pr is None:
+        doc_pr = _find_descendant(inline_element, _TAG_DOC_PR)
     if doc_pr is None:
         return
 
@@ -551,7 +553,9 @@ def _convert_inline_to_top_bottom_anchor(
         return
 
     r_id = blip.get(qn("r:embed"))
-    doc_pr = _find_child(inline_element, _TAG_DOC_PR) or _find_descendant(inline_element, _TAG_DOC_PR)
+    doc_pr = _find_child(inline_element, _TAG_DOC_PR)
+    if doc_pr is None:
+        doc_pr = _find_descendant(inline_element, _TAG_DOC_PR)
     if doc_pr is None:
         return
 
@@ -609,11 +613,15 @@ def _convert_inline_to_top_bottom_anchor(
 
 
 def _set_image_wrap_top_bottom(run) -> None:
-    drawing = _find_child(run._r, _TAG_DRAWING) or _find_descendant(run._r, _TAG_DRAWING)
+    drawing = _find_child(run._r, _TAG_DRAWING)
+    if drawing is None:
+        drawing = _find_descendant(run._r, _TAG_DRAWING)
     if drawing is None:
         return
 
-    inline_element = _find_child(drawing, _TAG_INLINE) or _find_descendant(drawing, _TAG_INLINE)
+    inline_element = _find_child(drawing, _TAG_INLINE)
+    if inline_element is None:
+        inline_element = _find_descendant(drawing, _TAG_INLINE)
     if inline_element is None:
         return
 
@@ -685,11 +693,15 @@ def _add_positioned_image(document: Document, image_payload: Dict[str, Any]) -> 
     run = paragraph.add_run()
     run.add_picture(image_path.as_posix(), width=Length(width), height=Length(height))
 
-    drawing = _find_child(run._r, _TAG_DRAWING) or _find_descendant(run._r, _TAG_DRAWING)
+    drawing = _find_child(run._r, _TAG_DRAWING)
+    if drawing is None:
+        drawing = _find_descendant(run._r, _TAG_DRAWING)
     if drawing is None:
         return
 
-    inline_element = _find_child(drawing, _TAG_INLINE) or _find_descendant(drawing, _TAG_INLINE)
+    inline_element = _find_child(drawing, _TAG_INLINE)
+    if inline_element is None:
+        inline_element = _find_descendant(drawing, _TAG_INLINE)
     if inline_element is None:
         return
 
@@ -708,15 +720,21 @@ def _add_positioned_image(document: Document, image_payload: Dict[str, Any]) -> 
 
 
 def _set_image_wrap_top_bottom(run) -> None:
-    drawing = _find_child(run._r, _TAG_DRAWING) or _find_descendant(run._r, _TAG_DRAWING)
+    drawing = _find_child(run._r, _TAG_DRAWING)
+    if drawing is None:
+        drawing = _find_descendant(run._r, _TAG_DRAWING)
     if drawing is None:
         return
 
-    inline_element = _find_child(drawing, _TAG_INLINE) or _find_descendant(drawing, _TAG_INLINE)
+    inline_element = _find_child(drawing, _TAG_INLINE)
+    if inline_element is None:
+        inline_element = _find_descendant(drawing, _TAG_INLINE)
     if inline_element is None:
         return
 
-    extent = _find_child(inline_element, qn("wp:extent")) or _find_descendant(inline_element, qn("wp:extent"))
+    extent = _find_child(inline_element, qn("wp:extent"))
+    if extent is None:
+        extent = _find_descendant(inline_element, qn("wp:extent"))
     if extent is None:
         return
 

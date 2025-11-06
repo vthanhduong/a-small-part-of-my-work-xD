@@ -14,3 +14,4 @@ Pillow
 graphviz
 pdf2docx
 pymupdf==1.26.4
+databases[postgresql]
