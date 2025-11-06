@@ -1,5 +1,6 @@
 import asyncio
 import databases
+from numpy import True_
 import sqlalchemy
 import uuid
 from sqlalchemy import create_engine
@@ -51,7 +52,7 @@ documents = sqlalchemy.Table(
     metadata,
     sqlalchemy.Column("id", sqlalchemy.String, primary_key=True, default=lambda: str(uuid.uuid4())),
     sqlalchemy.Column("original_filename", sqlalchemy.String, nullable=False),
-    sqlalchemy.Column("stored_filename", sqlalchemy.String, nullable=True, unique=True),
+    sqlalchemy.Column("stored_filename", sqlalchemy.String, nullable=True),
     sqlalchemy.Column("status", sqlalchemy.String, default="Your document is processing", nullable=False),
     sqlalchemy.Column("percentage", sqlalchemy.Integer, default=0, nullable=False),
     sqlalchemy.Column("created_at", sqlalchemy.DateTime, default=sqlalchemy.func.now(), nullable=False),
