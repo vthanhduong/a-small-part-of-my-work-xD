@@ -249,16 +249,6 @@ def _add_table(document: Document, item: Dict[str, Any]) -> None:
             texts = [str(title)]
         if texts:
             _add_paragraphs(document, texts, additional)
-
-    if columns:
-        column_count = len(columns)
-        table = document.add_table(rows=1, cols=column_count)
-        header_cells = table.rows[0].cells
-        for idx, column_name in enumerate(columns):
-            paragraph = header_cells[idx].paragraphs[0]
-            run = paragraph.add_run(str(column_name))
-            _apply_run_format(run, DEFAULT_FONT_SIZE, bold=True)
-            _format_paragraph(paragraph, WD_ALIGN_PARAGRAPH.CENTER)
     else:
         column_count = len(rows[0]) if rows else 1
         table = document.add_table(rows=1, cols=column_count)

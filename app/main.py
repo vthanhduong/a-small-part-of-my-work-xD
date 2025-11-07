@@ -138,7 +138,7 @@ async def process_document_background(doc_id: str, temp_file_path: str, original
                 response = await run_in_thread(
                     client.responses.create,
                     model=settings.llm_model,
-                    reasoning={"effort": "minimal"},
+                    reasoning={"effort": "low"},
                     input=[
                         {"role": "user", "content": [
                             {"type": "input_file", "file_id": uploaded_file.id},
@@ -171,7 +171,7 @@ async def process_document_background(doc_id: str, temp_file_path: str, original
             response = await run_in_thread(
                 client.responses.create,
                 model=settings.llm_model,
-                reasoning={"effort": "minimal"},
+                reasoning={"effort": "low"},
                 input=[
                     {"role": "user", "content": [
                         {"type": "input_file", "file_id": uploaded_file.id},
