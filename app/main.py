@@ -138,7 +138,7 @@ async def process_document_background(doc_id: str, temp_file_path: str, original
                 response = await run_in_thread(
                     client.responses.create,
                     model=settings.llm_model,
-                    reasoning={"effort": "low"},
+                    reasoning={"effort": "high"},
                     input=[
                         {"role": "user", "content": [
                             {"type": "input_file", "file_id": uploaded_file.id},
@@ -146,7 +146,6 @@ async def process_document_background(doc_id: str, temp_file_path: str, original
                         ]}
                     ],
                 )
-                print(response)
                 all_responses.append(response.output_text)
                 percentage = 25 + int(50 * (i + 1) / len(chunk_paths))
                 await database.execute(documents.update().where(documents.c.id == doc_id).values(percentage=percentage))
@@ -158,7 +157,6 @@ async def process_document_background(doc_id: str, temp_file_path: str, original
                 except json.JSONDecodeError:
                     print(f"[warn] Could not decode a chunk response for {doc_id}")
             final_response_text = json.dumps(combined_list, ensure_ascii=False)
-            print(final_response_text)
         else:
             with open(temp_file_path, "rb") as f:
                 uploaded_file = await run_in_thread(
@@ -171,7 +169,7 @@ async def process_document_background(doc_id: str, temp_file_path: str, original
             response = await run_in_thread(
                 client.responses.create,
                 model=settings.llm_model,
-                reasoning={"effort": "low"},
+                reasoning={"effort": "high"},
                 input=[
                     {"role": "user", "content": [
                         {"type": "input_file", "file_id": uploaded_file.id},

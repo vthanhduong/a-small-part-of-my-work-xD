@@ -186,6 +186,15 @@ def _format_paragraph(paragraph, alignment: WD_ALIGN_PARAGRAPH) -> None:
     paragraph.alignment = alignment
     paragraph.paragraph_format.line_spacing = LINE_SPACING
 
+
+def _clear_paragraph(paragraph) -> None:
+    p = paragraph._p
+    for child in list(p):
+        if getattr(child, "tag", None) == qn("w:pPr"):
+            continue
+        p.remove(child)
+
+
 def _add_national_header(document: Document) -> None:
     header_1 = document.add_paragraph()
     run_1 = header_1.add_run("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM")
@@ -233,15 +242,68 @@ def _add_paragraphs(document: Document, texts: Iterable[str], additional: Option
 
 
 def _add_table(document: Document, item: Dict[str, Any]) -> None:
-    title = item.get("title")
-    columns = item.get("columns") or []
-    rows = item.get("rows") or []
-    
-    if not columns and not rows:
+    raw_rows = item.get("rows")
+    if not isinstance(raw_rows, list) or not raw_rows:
         return
 
-    additional = item.get("additional")
+    normalized_rows: list[list[dict[str, Any]]] = []
+    for raw_row in raw_rows:
+        if not isinstance(raw_row, (list, tuple)):
+            continue
 
+        normalized_row: list[dict[str, Any]] = []
+        for raw_cell in raw_row:
+            if isinstance(raw_cell, dict):
+                value = raw_cell.get("value", "")
+                colspan = raw_cell.get("colspan", 1)
+                rowspan = raw_cell.get("rowspan", 1)
+            else:
+                value = raw_cell
+                colspan = 1
+                rowspan = 1
+
+            try:
+                colspan_int = int(colspan)
+            except (TypeError, ValueError):
+                colspan_int = 1
+            try:
+                rowspan_int = int(rowspan)
+            except (TypeError, ValueError):
+                rowspan_int = 1
+
+            normalized_row.append(
+                {
+                    "value": "" if value is None else str(value),
+                    "colspan": max(1, colspan_int),
+                    "rowspan": max(1, rowspan_int),
+                }
+            )
+
+        if not normalized_row:
+            normalized_row.append({"value": "", "colspan": 1, "rowspan": 1})
+
+        normalized_rows.append(normalized_row)
+
+    if not normalized_rows:
+        return
+
+    required_rows = len(normalized_rows)
+    for row_index, row in enumerate(normalized_rows):
+        for cell in row:
+            required_rows = max(required_rows, row_index + cell["rowspan"])
+
+    if required_rows > len(normalized_rows):
+        for _ in range(required_rows - len(normalized_rows)):
+            normalized_rows.append([{ "value": "", "colspan": 1, "rowspan": 1 }])
+
+    max_columns = 1
+    for row in normalized_rows:
+        span_total = sum(cell["colspan"] for cell in row) or 1
+        if span_total > max_columns:
+            max_columns = span_total
+
+    title = item.get("title")
+    additional = item.get("additional")
     if title:
         if isinstance(title, (list, tuple)):
             texts = [str(text) for text in title if text is not None]
@@ -249,30 +311,51 @@ def _add_table(document: Document, item: Dict[str, Any]) -> None:
             texts = [str(title)]
         if texts:
             _add_paragraphs(document, texts, additional)
-    else:
-        column_count = len(rows[0]) if rows else 1
-        table = document.add_table(rows=1, cols=column_count)
-        first_row_cells = table.rows[0].cells
-        if rows:
-            first_values = rows[0]
-            for cell_index in range(column_count):
-                cell_text = first_values[cell_index] if cell_index < len(first_values) else ""
-                paragraph = first_row_cells[cell_index].paragraphs[0]
-                run = paragraph.add_run(str(cell_text))
-                _apply_run_format(run)
-                _format_paragraph(paragraph, WD_ALIGN_PARAGRAPH.JUSTIFY)
-            rows = rows[1:]
 
-    for row_values in rows:
-        row_cells = table.add_row().cells
-        for cell_index in range(column_count):
-            cell_text = row_values[cell_index] if cell_index < len(row_values) else ""
-            paragraph = row_cells[cell_index].paragraphs[0]
-            run = paragraph.add_run(str(cell_text))
-            _apply_run_format(run)
+    row_count = len(normalized_rows)
+    table = document.add_table(rows=row_count, cols=max_columns)
+    occupied = [[False] * max_columns for _ in range(row_count)]
+
+    for row_index, row in enumerate(normalized_rows):
+        col_index = 0
+        for cell in row:
+            while col_index < max_columns and occupied[row_index][col_index]:
+                col_index += 1
+            if col_index >= max_columns:
+                break
+
+            colspan = min(cell["colspan"], max_columns - col_index)
+            rowspan = min(cell["rowspan"], row_count - row_index)
+
+            start_cell = table.cell(row_index, col_index)
+            end_cell = table.cell(row_index + rowspan - 1, col_index + colspan - 1)
+            if rowspan > 1 or colspan > 1:
+                start_cell = start_cell.merge(end_cell)
+
+            paragraph = start_cell.paragraphs[0]
+            _clear_paragraph(paragraph)
+            value_text = cell.get("value") or ""
+            if value_text:
+                run = paragraph.add_run(str(value_text))
+                _apply_run_format(run)
             _format_paragraph(paragraph, WD_ALIGN_PARAGRAPH.JUSTIFY)
 
-    border_type = (item.get("border") or "solid").lower()
+            for r_offset in range(row_index, row_index + rowspan):
+                for c_offset in range(col_index, col_index + colspan):
+                    occupied[r_offset][c_offset] = True
+
+            col_index += colspan
+
+        while col_index < max_columns:
+            if not occupied[row_index][col_index]:
+                cell = table.cell(row_index, col_index)
+                paragraph = cell.paragraphs[0]
+                _clear_paragraph(paragraph)
+                _format_paragraph(paragraph, WD_ALIGN_PARAGRAPH.JUSTIFY)
+                occupied[row_index][col_index] = True
+            col_index += 1
+
+    border_type = str(item.get("border") or "solid").lower()
     _apply_table_border(table, border_type)
 
 
