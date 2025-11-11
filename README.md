@@ -1,18 +1,20 @@
 # Document Processing API
 
-A FastAPI application that sends uploaded documents (PDF, DOCX, images) directly to OpenAI's gpt-5-mini model for analysis.
+A FastAPI application that sends uploaded documents (PDF, DOCX, images) directly to OpenAI's models for analysis.
+
+Due to the laziness of dis repo owner, this document is probably outdated :(
 
 ## Features
 
 - Upload and send PDF files directly to OpenAI
 - Upload and send image files directly to OpenAI (PNG, JPG, JPEG, GIF, WebP, BMP)
 - Receive converted DOCX file
-- Integration with OpenAI gpt-5-mini model
+- Integration with OpenAI model
 
 ## Requirements
 
 - Python 3.8+
-- OpenAI API key with access to gpt-5-mini model
+- OpenAI API key with access to OpenAI model
 
 ## Installation
 
@@ -61,7 +63,7 @@ docker-compose -f docker-compose.yml -f up -d --build
 Health check endpoint
 
 ### `POST /process-document`
-Upload and send document directly to OpenAI gpt-5-mini
+Upload and send document directly to OpenAI models
 
 **Parameters:**
 - `file` (multipart/form-data): Document file to process
