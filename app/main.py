@@ -145,6 +145,7 @@ async def process_document_background(doc_id: str, temp_file_path: str, original
                         ]}
                     ],
                 )
+                print(response.output_text)
                 all_responses.append(response.output_text)
                 percentage = 25 + int(50 * (i + 1) / len(chunk_paths))
                 await database.execute(documents.update().where(documents.c.id == doc_id).values(percentage=percentage))
@@ -175,6 +176,7 @@ async def process_document_background(doc_id: str, temp_file_path: str, original
                     ]}
                 ]
             )
+            print(response.output_text)
             final_response_text = response.output_text
 
         await database.execute(documents.update().where(documents.c.id == doc_id).values(percentage=75))
